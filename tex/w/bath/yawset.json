@@ -1,0 +1,56 @@
+{
+ "what": "diffuse and subsurface light of the duck, one map per yaw",
+ "k": 1.75,
+ "size_px": 512,
+ "yaw": "degrees about world up, counter-clockwise seen from above = a positive three.js rotation.y of the duck; 0 deg = the duck's present pose in the water scene (beak towards +X)",
+ "files": [
+  {
+   "yaw_deg": 0.0,
+   "file": "duck_light_yaw_000.webp"
+  },
+  {
+   "yaw_deg": 30.0,
+   "file": "duck_light_yaw_030.webp"
+  },
+  {
+   "yaw_deg": 60.0,
+   "file": "duck_light_yaw_060.webp"
+  },
+  {
+   "yaw_deg": 90.0,
+   "file": "duck_light_yaw_090.webp"
+  },
+  {
+   "yaw_deg": 120.0,
+   "file": "duck_light_yaw_120.webp"
+  },
+  {
+   "yaw_deg": 150.0,
+   "file": "duck_light_yaw_150.webp"
+  },
+  {
+   "yaw_deg": 180.0,
+   "file": "duck_light_yaw_180.webp"
+  },
+  {
+   "yaw_deg": 210.0,
+   "file": "duck_light_yaw_210.webp"
+  },
+  {
+   "yaw_deg": 240.0,
+   "file": "duck_light_yaw_240.webp"
+  },
+  {
+   "yaw_deg": 270.0,
+   "file": "duck_light_yaw_270.webp"
+  },
+  {
+   "yaw_deg": 300.0,
+   "file": "duck_light_yaw_300.webp"
+  },
+  {
+   "yaw_deg": 330.0,
+   "file": "duck_light_yaw_330.webp"
+  }
+ ]
+}

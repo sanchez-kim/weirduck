@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Weirduck</title>
+<meta name="description" content="WEIRDUCK, the debugging duck. A scroll-driven real-time 3D page for a rubber duck that does not answer.">
+<link rel="icon" type="image/png" href="favicon.png">
+<style>
+@font-face { font-family: 'Archivo'; src: url('fonts/archivo/Archivo-wdth-wght.ttf') format('truetype');
+	font-weight: 100 900; font-stretch: 62% 125%; font-display: block; }
+@font-face { font-family: 'IBM Plex Mono'; src: url('fonts/ibm-plex-mono/IBMPlexMono-Regular.ttf') format('truetype');
+	font-weight: 400; font-display: block; }
+@font-face { font-family: 'IBM Plex Mono'; src: url('fonts/ibm-plex-mono/IBMPlexMono-Medium.ttf') format('truetype');
+	font-weight: 500; font-display: block; }
+:root { --ink: #F5F1E6; --ink-dim: rgba(245, 241, 230, 0.62); --ink-faint: rgba(245, 241, 230, 0.34);
+	--gx: clamp(24px, 2.8vw, 48px); --gy: clamp(22px, 3.2svh, 36px); --col: 7.6vw; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: #03061c; }
+body { color: var(--ink); font-family: 'IBM Plex Mono', ui-monospace, monospace; -webkit-font-smoothing: antialiased; background: #03061c; }
+#stage { position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh; z-index: 0; }   /* the large viewport: toolbar changes move nothing */
+#stage canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#stage canvas.grab { cursor: grab; } #stage canvas.dragging { cursor: grabbing; }
+#track { position: relative; z-index: 1; pointer-events: none; }
+#track .anchor { position: absolute; left: 0; width: 1px; height: 1px; }
+
+/* fixed UI layers: nothing in them ever moves or scales; JS only changes opacity */
+.layer { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+.fx { opacity: 0; visibility: hidden; }
+header .wordmark { position: absolute; left: calc(var(--gx) + env(safe-area-inset-left, 0px)); top: calc(var(--gy) + env(safe-area-inset-top, 0px)); font-family: 'Archivo', sans-serif; font-weight: 800;
+	font-stretch: 125%; font-size: 15px; letter-spacing: 0.06em; color: var(--ink); text-decoration: none; pointer-events: auto; }
+header nav { position: absolute; right: calc(var(--gx) + env(safe-area-inset-right, 0px)); top: calc(var(--gy) + env(safe-area-inset-top, 0px)); display: flex; gap: 40px; pointer-events: auto;
+	font-size: 11.5px; font-weight: 500; letter-spacing: 0.16em; line-height: 18px; }
+header nav a { color: var(--ink-dim); text-decoration: none; transition: color 0.3s; }
+header nav a:hover, header nav a.on { color: var(--ink); }
+#progress { position: absolute; left: 0; top: 0; height: 1px; width: 100%; background: rgba(245, 241, 230, 0.10); }
+#progress i { display: block; height: 100%; width: 100%; background: var(--ink-dim); transform-origin: 0 0; transform: scaleX(0); }
+#index { position: absolute; left: calc(var(--gx) + env(safe-area-inset-left, 0px)); bottom: calc(var(--gy) - 4px + env(safe-area-inset-bottom, 0px)); font-size: 10.5px; font-weight: 500; letter-spacing: 0.2em; color: var(--ink-faint); }
+#index b { font-weight: 500; color: var(--ink-dim); }
+.scroll-cue { position: absolute; right: var(--gx); bottom: var(--gy); display: flex; flex-direction: column; align-items: center; gap: 12px;
+	font-size: 10.5px; font-weight: 500; letter-spacing: 0.32em; padding-left: 0.32em; color: var(--ink-dim); }
+.scroll-cue i { display: block; width: 1px; height: 34px; background: linear-gradient(var(--ink-dim), rgba(245,241,230,0)); }
+/* type system: Archivo condensed for display, Archivo text width for leads, Plex Mono for labels and facts */
+.display { font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 75%; letter-spacing: -0.012em;
+	font-size: clamp(46px, 5.2vw, 84px); line-height: 0.98; }
+.display.xl { font-size: clamp(60px, 7.4vw, 120px); line-height: 0.92; }
+.lead { font-family: 'Archivo', sans-serif; font-weight: 400; font-stretch: 100%; font-size: clamp(19px, 1.6vw, 25px); line-height: 1.38; }
+.hint.gone { opacity: 0 !important; transition: opacity 0.4s; }
+.tilt { margin-top: 14px; min-height: 44px; padding: 0 16px; font: 500 12.5px/1 'IBM Plex Mono', monospace; letter-spacing: 0.08em; color: var(--ink);
+	background: none; border: 1px solid rgba(245, 241, 230, 0.45); border-radius: 22px; pointer-events: auto; cursor: pointer; }
+.tilt[hidden] { display: none; }
+.hint { font-size: 14px; font-weight: 500; line-height: 1.6; letter-spacing: 0.04em; color: var(--ink); }   /* an invitation: full ink */
+.fact { font-size: 12.5px; line-height: 1.6; letter-spacing: 0.02em; color: var(--ink-dim); }
+.label { font-size: 11px; font-weight: 500; letter-spacing: 0.2em; color: var(--ink-dim); }
+.abs { position: absolute; }
+.step { font-family: 'Archivo', sans-serif; font-weight: 600; font-stretch: 87.5%; font-size: clamp(30px, 2.7vw, 44px); line-height: 1.08; letter-spacing: -0.008em; margin-top: 14px; }
+
+/* scene 1 */
+#s1-tag { top: 88.5svh; left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+#s1-tag .lead { margin-bottom: 8px; }
+/* callouts */
+#sqhint { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.35s ease-out; }
+#sqhint.gone { opacity: 0; }
+#sqhint svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#sqhint line { stroke: rgba(245, 241, 230, 0.55); stroke-width: 1; } #sqhint circle { fill: var(--ink); }
+#sq1 { left: 28vw; top: 49svh; }
+.squeaked .scroll-cue { opacity: 0 !important; transition: opacity 0.3s; }   /* the counter takes that corner */
+#squeaks { position: absolute; right: calc(var(--gx) + env(safe-area-inset-right, 0px)); bottom: calc(var(--gy) - 4px + env(safe-area-inset-bottom, 0px)); font-size: 10.5px; font-weight: 500; letter-spacing: 0.2em; color: var(--ink-dim); opacity: 0; }
+#callouts svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#callouts line { stroke: rgba(245, 241, 230, 0.55); stroke-width: 1; }
+#callouts circle { fill: var(--ink); }
+.callout { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12.5px; font-weight: 500; letter-spacing: 0.04em; color: var(--ink); }
+.callout b { font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 75%; font-size: 30px; letter-spacing: -0.01em; margin-right: 8px; vertical-align: -3px; }
+.btn { display: inline-block; pointer-events: auto; margin-top: 30px; padding: 15px 22px 14px; border: 1px solid rgba(245, 241, 230, 0.5);
+	color: var(--ink); text-decoration: none; font-size: 11.5px; font-weight: 500; letter-spacing: 0.2em; transition: background 0.25s, color 0.25s; }
+.btn:hover { background: var(--ink); color: #0b1030; }
+
+/* interaction gates (scroll.js): the entrance line, one "touch me" signal, the cursor word, the task
+   panels at the two stops and the tally at the close. Text only fades in place (opacity); nothing in it moves or scales. */
+#gates { z-index: 3; }
+#gpress { position: absolute; left: 0; right: 0; top: 86svh; text-align: center; font-size: clamp(24px, 1.9vw, 30px); opacity: 0; transition: opacity 0.25s; }
+#gpress.on { opacity: 1; }
+html.gate-in .gate-hide { opacity: 0 !important; visibility: hidden !important; }
+html.gate-reveal .gate-hide { transition: opacity 0.6s ease-out; }
+#gsig { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#gsig .sig { opacity: 0; transition: opacity 0.3s; }
+#gsig .sig.on { opacity: 1; }
+#gsig circle { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+#gsig .halo { stroke: rgba(3, 6, 28, 0.5); stroke-width: 4; }   /* reads on yellow vinyl and on navy */
+#gsig .pulse { transform-box: fill-box; transform-origin: center; animation: gsig 1.6s ease-out infinite; }
+@keyframes gsig { 0% { transform: scale(1); opacity: 0.85; } 100% { transform: scale(2.3); opacity: 0; } }
+#gsig .dot { fill: var(--ink); stroke: none; opacity: 0; transform-box: fill-box; transform-origin: center; }
+#gsig .sig.tap .dot { animation: gtap 1.3s ease-in-out 1; }
+@keyframes gtap { 0% { opacity: 0; transform: scale(1.7); } 25% { opacity: 0.95; transform: scale(1); } 45% { transform: scale(0.6); } 65% { transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
+#gcursor { position: fixed; left: 0; top: 0; width: 66px; height: 66px; margin: -33px 0 0 -33px; border: 1.5px solid var(--ink); border-radius: 50%;
+	display: flex; align-items: center; justify-content: center; font: 500 10px/1 'IBM Plex Mono', monospace; letter-spacing: 0.18em; padding-left: 0.18em;
+	color: var(--ink); background: rgba(3, 6, 28, 0.28); opacity: 0; transition: opacity 0.15s; pointer-events: none; z-index: 6; }
+#gcursor.on { opacity: 1; }
+.gate-panel { margin-top: 18px; }
+.gate-panel .g-row { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
+.gate-panel .g-line { font-family: 'Archivo', sans-serif; font-weight: 600; font-stretch: 87.5%; font-size: clamp(26px, 2.2vw, 36px); line-height: 1.1; letter-spacing: -0.006em; }
+.gate-panel .g-count { font-size: 15px; font-weight: 500; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
+.gate-panel .g-ring { width: 30px; height: 30px; flex: none; }
+.gate-panel .g-ring circle { fill: none; stroke-width: 2; }
+.gate-panel .g-ring .fill { fill: var(--ink); stroke: none; opacity: 0; transition: opacity 0.25s; }   /* full = a filled disc */
+.gate-panel .g-ring.full .fill { opacity: 1; }
+.gate-panel .g-line .alt { display: grid; }
+.gate-panel .g-line span { grid-area: 1 / 1; transition: opacity 0.3s; }
+.gate-panel .g-line .b { opacity: 0; }
+.gate-panel .g-line.swap .a { opacity: 0; } .gate-panel .g-line.swap .b { opacity: 1; }
+.gate-panel .g-ring .bg { stroke: rgba(245, 241, 230, 0.25); }
+.gate-panel .g-ring .fg { stroke: var(--ink); stroke-dasharray: 75.4; stroke-dashoffset: 75.4; transform: rotate(-90deg); transform-origin: 15px 15px; }
+.gate-panel .g-row2 { margin-top: 10px; gap: 18px; min-height: 1.6em; }
+.gate-panel .g-res { font-size: 13px; font-weight: 500; letter-spacing: 0.2em; opacity: 0; transition: opacity 0.45s; white-space: nowrap; }
+.gate-panel .g-cue { white-space: nowrap; font-size: 13px; font-weight: 500; letter-spacing: 0.24em; color: rgba(245, 241, 230, 0.86); opacity: 0; transition: opacity 0.2s; }
+.gate-panel .on { opacity: 1; }
+.gate-panel .g-cue.on { transition: opacity 0.45s 0.3s; }
+.gate-tally { margin: 28px auto 0; width: 290px; text-align: left; font-size: 13px; letter-spacing: 0.06em; }
+.gate-tally .t-head { text-align: center; color: var(--ink); margin-bottom: 6px; }
+.gate-tally .t-row { display: grid; grid-template-columns: 1fr 92px; align-items: center; min-height: 28px; color: var(--ink-dim); }
+.gate-tally .t-row b { font-weight: 500; color: var(--ink); }
+.gate-tally button { pointer-events: auto; font: inherit; letter-spacing: inherit; color: var(--ink); background: none; border: 0; border-bottom: 1px solid rgba(245, 241, 230, 0.5);
+	padding: 0; cursor: pointer; text-align: left; justify-self: start; }
+
+/* the finale (scroll.js "finale"): the ducks fall on their own canvas, over the page's 3D and under the copy. On the
+   press the copy and the button fade out in place together (.flood-fall); they come back together, above the pile, once it is still
+   (the tally, which the pile reaches, waits until the ducks are gone) */
+#flood { position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh; z-index: 1; pointer-events: none; visibility: hidden; }
+#flood canvas { display: block; width: 100%; height: 100%; }
+#fin .btn { margin-top: 22px; font-family: inherit; font-size: 13px; letter-spacing: 0.16em; background: #0a1030; cursor: pointer; }
+#fin .btn:hover { background: var(--ink); }
+html.flood #s7 > *, html.flood header .wordmark, html.flood header nav, html.flood #index, html.flood #squeaks { transition: opacity 0.25s, visibility 0.25s; }
+html.flood-fall #s7 > *, html.flood-fall header .wordmark, html.flood-fall header nav, html.flood #index, html.flood #squeaks, html.flood .gate-tally { opacity: 0 !important; visibility: hidden !important; }
+html.flood-fall #s7 * { pointer-events: none !important; }   /* from the press on, not only once faded */
+
+/* ---------------------------------------------------------------- phones and tablets */
+@media (max-width: 599px) { header nav { display: none; } }   /* keep the wordmark only */
+/* tall (portrait, aspect < 1): same copy, positions in the small viewport, 24 px gutters, the cameras change in JS */
+@media (max-aspect-ratio: 999/1000) {
+	:root { --gx: 24px; --col: calc(24px + env(safe-area-inset-left, 0px)); }
+	.display { font-size: clamp(34px, 11.8vw, 64px); }
+	.display.xl { font-size: clamp(44px, 15vw, 84px); }
+	.lead { font-size: clamp(17px, 4.6vw, 22px); }
+	.fact { font-size: 12.5px; }
+	.step { font-size: clamp(26px, 8vw, 38px); }
+	#index, #squeaks { font-size: 11px; }
+	#sq1 { left: 24px; top: 41svh; }
+	#index { padding: 6px 10px; margin: 0 0 -6px -10px; border-radius: 3px; background: rgba(3, 6, 28, var(--ixbg, 0)); }
+	#squeaks { padding: 6px 10px; margin: 0 -10px -6px 0; border-radius: 3px; background: rgba(3, 6, 28, var(--ixbg, 0)); }
+	.scroll-cue { display: none; }
+	#s1-tag { top: 84svh; width: calc(100vw - 48px); white-space: normal; }
+	#s2 { top: 16svh !important; }
+	#s3 { top: 12svh !important; width: calc(100vw - 48px) !important; }
+	#s3 .display.xl { white-space: nowrap; }
+	#s3 > div { margin-top: 2.2svh !important; }
+	#s4 { top: 11svh !important; }
+	#s5 { top: 12svh !important; }
+	#s5b { top: 16svh !important; }
+	#s6 { top: 13svh !important; }
+	#s7 { top: 10svh !important; padding: 0 24px; }
+	.btn { min-height: 44px; }
+	#gpress { top: 83svh; font-size: clamp(20px, 5.6vw, 24px); }
+	.gate-panel .g-res, .gate-panel .g-cue { letter-spacing: 0.12em; }
+	/* the bath with gates: the task panel replaces the lead line and the Tilt button moves to the header row, so the duck
+	   has the lower half to itself (24 px clear of the copy, measured in Safari with the toolbar) */
+	html.gates #s6 .lead { display: none; }
+	html.gates #tiltBtn { position: fixed; margin: 0; right: calc(var(--gx) + env(safe-area-inset-right, 0px)); top: calc(var(--gy) - 13px + env(safe-area-inset-top, 0px)); }
+	.gate-panel .g-line { font-size: clamp(24px, 7vw, 32px); }
+	.gate-tally { margin-top: 22px; }
+	.gate-tally .t-row { min-height: 40px; }
+	.gate-tally button { min-height: 40px; }
+	#copy p { text-wrap: balance; }   /* no orphan word on narrow screens */
+}
+/* phone landscape (wide but short): type clamps by height so nothing overlaps */
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) {
+	.display { font-size: clamp(24px, 8.6svh, 46px); }
+	.display.xl { font-size: clamp(30px, 11svh, 60px); }
+	.lead { font-size: 15px; }
+	.step { font-size: clamp(20px, 6.6svh, 30px); }
+	#s1-tag { top: 84svh; }
+	#s1-tag .lead { margin-bottom: 2px; }
+	.scroll-cue { display: none; }
+}
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="track"></div>
+
+<div id="flood"></div>   <!-- the finale: a second canvas, made by flood.js when the visitor gets near the end -->
+
+<div class="layer" id="callouts"><svg></svg></div>
+
+<div class="layer" id="copy">
+	<!-- 1 HERO (the big WEIRDUCK is drawn in WebGL, behind the duck) -->
+	<div class="abs fx" id="s1-tag" data-in="-1" data-out="0.55"><p class="lead">The debugging duck.</p><p class="fact">It does not answer. That is the feature.</p></div>
+	<div class="scroll-cue fx" data-in="-1" data-out="0.25">SCROLL<i></i></div>
+	<!-- the squeeze invitation: fixed label, leader to the duck's back (gone after the first real squeeze) -->
+	<div id="sqhint"><svg class="fx" data-in="-1" data-out="0.5"><line></line><circle r="2.5"></circle></svg><div class="callout fx" id="sq1" data-in="-1" data-out="0.5">Squeeze it.</div></div>
+
+	<!-- 2 THE PROBLEM -->
+	<div class="abs" id="s2" style="left: var(--col); top: 30svh;">
+		<p class="display fx" data-in="1.72" data-out="3.02">Every tool has<br>an answer now.</p>
+		<p class="display fx" style="margin-top: 0.5em;" data-in="2.25" data-out="3.02">None of them asks<br>you to explain.</p>
+	</div>
+
+	<!-- 3 IT LISTENS -->
+	<div class="abs" id="s3" style="left: var(--col); top: 27svh; width: 36vw;">
+		<p class="display xl fx" data-in="4.12" data-out="6.86">It listens.</p>
+		<div style="position: relative; margin-top: 4.2svh;">
+			<div class="fx" data-in="4.22" data-out="4.98"><p class="lead">Explain your bug. Out loud.<br>Line by line.</p><p class="fact" style="margin-top: 14px;">It will not interrupt.</p></div>
+			<div class="fx abs" style="top: 0; left: 0;" data-in="5.06" data-out="5.62"><p class="label">01</p><p class="step">Put it next to<br>your keyboard.</p></div>
+			<div class="fx abs" style="top: 0; left: 0;" data-in="5.7" data-out="6.26"><p class="label">02</p><p class="step">Explain your<br>code to it.</p></div>
+			<div class="fx abs" style="top: 0; left: 0;" data-in="6.34" data-out="6.86"><p class="label">03</p><p class="step">Hear your own<br>mistake.</p></div>
+		</div>
+	</div>
+
+	<!-- 4 SPECS -->
+	<div class="abs" id="s4" style="left: var(--col); top: 15svh;">
+		<p class="label fx" data-in="7.72" data-out="10.22">SPECS</p>
+		<p class="display fx" style="margin-top: 14px;" data-in="7.72" data-out="10.22">Zero AI inside.</p>
+	</div>
+
+	<!-- 5 TEARDOWN: beat A (the reveal), beat B (the squeaker) -->
+	<div class="abs" id="s5" style="left: var(--col); top: 38svh;">
+		<p class="display fx" data-in="11.85" data-out="12.5">Inside: nothing.</p>
+		<p class="display fx" data-in="12.0" data-out="12.5">On purpose.</p>
+	</div>
+	<div class="abs" id="s5b" style="left: var(--col); top: 34svh;">
+		<p class="display fx" data-in="12.88" data-out="13.42">One moving part.<br>It squeaks.</p>
+		<p class="hint fx" id="sq-hint" style="margin-top: 18px;" data-in="13.0" data-out="13.42">Press it.</p>
+	</div>
+
+	<!-- 6 WATER TEST -->
+	<div class="abs" id="s6" style="left: var(--col); top: 30svh;">
+		<p class="label fx" data-in="14.52" data-out="15.62">WATER TEST</p>
+		<p class="display fx" style="margin-top: 14px;" data-in="14.52" data-out="15.62">Benchmarks?<br>It floats.</p>
+		<p class="lead fx" style="margin-top: 22px;" data-in="14.72" data-out="15.62">Tested in real water.</p>
+		<p class="hint fx" id="w-hint" style="margin-top: 10px;" data-in="14.9" data-out="15.62">Go on. Poke it.</p>
+		<button class="tilt fx" id="tiltBtn" hidden data-in="14.9" data-out="15.62">Tilt</button>
+	</div>
+
+	<!-- 7 CLOSE -->
+	<div class="abs" id="s7" style="left: 0; right: 0; top: 11svh; text-align: center;">
+		<p class="display xl fx" data-in="18.92" data-out="99">Not for sale.</p>
+		<p class="lead fx" style="margin-top: 18px;" data-in="19.1" data-out="99">Any duck works.</p>
+		<div class="fx" data-in="19.3" data-out="99">
+			<p class="fact" style="margin-top: 8px;">An AI built this page. One person gave notes.</p>
+			<a class="btn" href="https://github.com/sanchez-kim/weirduck#how-it-works">SEE HOW IT WAS BUILT</a>
+		</div>
+		<div class="fx" id="fin" data-in="19.3" data-out="99"><button class="btn" id="finBtn" type="button">Release the ducks.</button></div>
+	</div>
+
+</div>
+
+<div class="layer" id="gates">
+	<p class="lead" id="gpress">Push the duck.</p>
+	<svg id="gsig"></svg>
+</div>
+<div id="gcursor"></div>
+
+<header class="layer">
+	<div id="progress"><i></i></div>
+	<a class="wordmark" href="#top" data-go="1">WEIRDUCK</a>
+	<nav><a href="#story" data-go="2">STORY</a><a href="#specs" data-go="4">SPECS</a><a href="#water" data-go="6">WATER TEST</a></nav>
+	<div id="index"><b>01</b> / 07 &nbsp; <span>WEIRDUCK</span></div>
+	<div id="squeaks"></div>
+</header>
+
+<script type="module" src="./scroll.js"></script>
+</body>
+</html>
