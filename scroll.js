@@ -1061,7 +1061,7 @@ function entranceStart() {
 	htmlEl.classList.add('gate-in'); htmlEl.classList.remove('gate-reveal'); gpress.classList.add('on');
 	lockAt(1, 0);
 }
-function entranceAuto() {   // no press for 6 s, or a scroll attempt: the duck presses itself once
+function entranceAuto() {   // a scroll attempt instead of a press: the duck presses itself once
 	const E = G.ent; if (!E || E.phase !== 'wait') return;
 	const run = teardown.audioState() === 'running';
 	squeeze.down(DUCK_BACK, { demo: !run }); sqz.demoUpAt = 0.42;
@@ -1096,7 +1096,7 @@ function gateRetry(id) {   // the tally's "skipped" button: back to that stop, h
 function gateStep(dt) {
 	if (!G.on) return;
 	const E = G.ent, L = G.lock;
-	if (E && E.phase === 'wait') { E.t += dt; if (E.t >= 6) entranceAuto(); }
+	if (E && E.phase === 'wait') E.t += dt;
 	else if (E && E.phase === 'pressed') { E.t += dt; if (E.t >= E.revealAt) entranceReveal(); }
 	if (G.titleK < 1 && (!E || E.phase === 'open')) G.titleK = Math.min(1, G.titleK + dt / 0.6);
 	if (bath && G.s[3] === 'pending') {   // TEST 03: held under ~1.2 s (ring full) -> "Now let go." -> release -> pop-up -> PASSED
